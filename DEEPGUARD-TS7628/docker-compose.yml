@@ -1,0 +1,12 @@
+version: '3.8'
+services:
+  aegis-soc-api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - ENV=production
+      - AI_CONFIDENCE_THRESHOLD=85
+      - DB_CONNECTION_STRING=sqlite:///./soc_logs.db
+    volumes:
+      - .:/app

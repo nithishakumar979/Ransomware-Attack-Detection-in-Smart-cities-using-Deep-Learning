@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DEEP-GUARD Smart City SOC Dashboard</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap');
+
+        body { 
+            background-color: #050b14; color: #e2e8f0; 
+            font-family: 'Rajdhani', sans-serif;
+            margin: 0; height: 100vh; overflow: hidden;
+        }
+
+        .font-mono-cyber { font-family: 'Share Tech Mono', monospace; }
+
+        .cyber-panel { 
+            background: rgba(11, 17, 32, 0.85); backdrop-filter: blur(12px); 
+            border: 1px solid rgba(56, 189, 248, 0.15); border-radius: 0.5rem; 
+            box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.5); position: relative;
+        }
+        
+        .cyber-panel::before {
+            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 2px;
+            background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.5), transparent);
+        }
+
+        /* Radar CSS */
+        .radar-box { 
+            position: relative; border-radius: 50%; border: 1px solid rgba(56,189,248,0.3); 
+            overflow: hidden; background: radial-gradient(circle, rgba(11,17,32,1) 0%, rgba(5,11,20,1) 100%);
+            box-shadow: inset 0 0 40px rgba(56,189,248,0.1);
+        }
+        .radar-grid {
+            position: absolute; inset: 0; border-radius: 50%;
+            background: 
+                repeating-radial-gradient(circle, transparent, transparent 30px, rgba(56,189,248,0.1) 31px),
+                linear-gradient(0deg, transparent 49.5%, rgba(56,189,248,0.3) 50%, transparent 50.5%),
+                linear-gradient(90deg, transparent 49.5%, rgba(56,189,248,0.3) 50%, transparent 50.5%);
+        }
+        .radar-sweep { 
+            position: absolute; top: 50%; left: 50%; width: 50%; height: 50%; 
+            background: conic-gradient(from 180deg at 0% 0%, transparent 0deg, rgba(56,189,248,0.1) 60deg, rgba(56,189,248,0.6) 90deg, transparent 90deg);
+            transform-origin: 0% 0%; animation: sweep 8s infinite linear; 
+        }
+        @keyframes sweep { to { transform: rotate(360deg); } }
+
+        .map-blip { animation: blip-fade 4s ease-out forwards; }
+        @keyframes blip-fade {
+            0% { transform: scale(0); opacity: 1; box-shadow: 0 0 10px currentColor; }
+            10% { transform: scale(1.5); opacity: 1; box-shadow: 0 0 20px currentColor; }
+            100% { transform: scale(1); opacity: 0.2; box-shadow: 0 0 5px currentColor; }
+        }
+
+        /* Donut Chart Simulation */
+        .donut-chart {
+            border-radius: 50%;
+            background: conic-gradient(#ef4444 0% 35%, #f59e0b 35% 60%, #8b5cf6 60% 85%, #10b981 85% 100%);
+            display: flex; align-items: center; justify-content: center;
+        }
+        .donut-hole { width: 75%; height: 75%; background-color: #0b1120; border-radius: 50%; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #0ea5e9; border-radius: 3px; }
+        
+        /* Toggle Switch styling */
+        .toggle-checkbox:checked { right: 0; border-color: #0ea5e9; }
+        .toggle-checkbox:checked + .toggle-label { background-color: #0ea5e9; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        const attackTypes = ['DDoS Volumetric', 'SQL Injection', 'Spoofed Auth Packet', 'Botnet C2 Beacon', 'Replay Attack'];
+        const detectionDevices = ['Edge Firewall-01', 'Core IDS/IPS', 'IoT Gateway-A', 'Endpoint Sentinel', 'Traffic Network Sniffer'];
+        
+        const tabs = [
+            { id: 'overview', icon: 'fa-globe', label: 'Overview' },
+            { id: 'analytics', icon: 'fa-chart-pie', label: 'AI Analytics' },
+            { id: 'nodes', icon: 'fa-server', label: 'Network Nodes' },
+            { id: 'controls', icon: 'fa-sliders', label: 'Simulation' },
+            { id: 'settings', icon: 'fa-gear', label: 'Settings' }
+        ];
+
+        const DashboardApp = () => {
+            const [activeTab, setActiveTab] = useState('overview');
+            const [time, setTime] = useState(new Date().toLocaleTimeString());
+            const [threats, setThreats] = useState([]);
+            const [mapTargets, setMapTargets] = useState([]);
+            const [chartData, setChartData] = useState(Array(40).fill(10));
+            const [simSpeed, setSimSpeed] = useState(1);
+            const [aiMetrics, setAiMetrics] = useState({ acc: 98.4, f1: 97.2, prec: 98.8, rec: 96.5 });
+            
+            // Settings State
+            const [activeModel, setActiveModel] = useState('LSTM Ensemble');
+            const [confidenceThreshold, setConfidenceThreshold] = useState(85);
+
+            // 1. Clock
+            useEffect(() => {
+                const timer = setInterval(() => setTime(new Date().toLocaleTimeString()), 1000);
+                return () => clearInterval(timer);
+            }, []);
+
+            // 2. Main Simulation Engine
+            useEffect(() => {
+                const intervalTime = 3000 / simSpeed;
+                const engineInterval = setInterval(() => {
+                    setChartData(prev => {
+                        const isSpike = Math.random() > 0.8;
+                        const nextVal = isSpike ? Math.floor(Math.random() * 60) + 40 : Math.floor(Math.random() * 20) + 5;
+                        return [...prev.slice(1), nextVal];
+                    });
+
+                    if (Math.random() > 0.5) {
+                        const newThreat = {
+                            id: Date.now(),
+                            time: new Date().toLocaleTimeString(),
+                            type: attackTypes[Math.floor(Math.random() * attackTypes.length)],
+                            device: detectionDevices[Math.floor(Math.random() * detectionDevices.length)],
+                            severity: Math.random() > 0.7 ? 'CRITICAL' : 'HIGH',
+                            action: ['IP Blocked', 'Port Closed', 'Traffic Dropped'][Math.floor(Math.random() * 3)]
+                        };
+                        setThreats(prev => [newThreat, ...prev].slice(0, 15));
+                        setMapTargets(prev => [...prev, {
+                            id: newThreat.id, x: 10 + Math.random() * 80, y: 10 + Math.random() * 80, severity: newThreat.severity
+                        }].slice(-10));
+                    }
+                    
+                    setAiMetrics(prev => ({
+                        acc: (parseFloat(prev.acc) + (Math.random() * 0.4 - 0.2)).toFixed(1),
+                        f1: (parseFloat(prev.f1) + (Math.random() * 0.4 - 0.2)).toFixed(1),
+                        prec: (parseFloat(prev.prec) + (Math.random() * 0.4 - 0.2)).toFixed(1),
+                        rec: (parseFloat(prev.rec) + (Math.random() * 0.4 - 0.2)).toFixed(1),
+                    }));
+                }, intervalTime);
+                return () => clearInterval(engineInterval);
+            }, [simSpeed]);
+
+            const injectAttack = (type) => {
+                let assignedDevice = 'Edge Firewall-01';
+                if (type.includes('Ransomware')) assignedDevice = 'Endpoint Sentinel';
+                if (type.includes('Traffic')) assignedDevice = 'Traffic Network Sniffer';
+                if (type.includes('Grid')) assignedDevice = 'Core IDS/IPS';
+
+                const newId = Date.now();
+                setThreats(prev => [{
+                    id: newId, time: new Date().toLocaleTimeString(), type: type, 
+                    device: assignedDevice, severity: 'CRITICAL', action: 'Isolating Node...'
+                }, ...prev].slice(0, 15));
+                setChartData(prev => [...prev.slice(1), 98]);
+                setMapTargets(prev => [...prev, { id: newId, x: 20 + Math.random() * 60, y: 20 + Math.random() * 60, severity: 'CRITICAL' }].slice(-10));
+            };
+
+            const createSvgPath = (data) => {
+                const max = 100; const width = 400; const height = 80;
+                const points = data.map((val, i) => `${(i / (data.length - 1)) * width},${height - ((val / max) * height)}`).join(' L ');
+                return `M ${points}`;
+            };
+
+            return (
+                <div className="flex h-screen w-full bg-slate-950 text-slate-200">
+                    
+                    {/* SIDEBAR NAVIGATION */}
+                    <div className="w-64 cyber-panel border-r border-sky-900/50 flex flex-col z-10 shrink-0">
+                        <div className="p-6 border-b border-sky-900/50">
+                            <h1 className="text-2xl font-bold text-sky-400 tracking-wider">DEEP-GUARD<span className="text-white">.SOC</span></h1>
+                            <p className="text-xs text-sky-600 font-mono-cyber mt-1">DEEP LEARNING SOC v9.0</p>
+                        </div>
+                        <nav className="flex-1 p-4 space-y-2">
+                            {tabs.map(tab => (
+                                <button key={tab.id} onClick={() => setActiveTab(tab.id)}
+                                    className={`w-full text-left px-4 py-3 rounded uppercase tracking-wider text-sm transition-all duration-200 flex items-center gap-3
+                                        ${activeTab === tab.id ? 'bg-sky-500/20 text-sky-300 border-l-4 border-sky-400' : 'hover:bg-slate-800/50 text-slate-400'}`}>
+                                    <i className={`fa-solid ${tab.icon} w-5`}></i> {tab.label}
+                                </button>
+                            ))}
+                        </nav>
+                        <div className="p-4 border-t border-sky-900/50 text-xs font-mono-cyber text-slate-500 text-center">
+                            LOCATION: <span className="text-sky-500">IND-TN-CBE</span><br/> SYSTEM SECURE
+                        </div>
+                    </div>
+
+                    {/* MAIN CONTENT AREA */}
+                    <div className="flex-1 flex flex-col min-w-0">
+                        
+                        {/* GLOBAL TOP BAR */}
+                        <header className="h-16 cyber-panel border-b border-sky-900/50 flex items-center justify-between px-6 shrink-0 z-0">
+                            <div className="flex items-center gap-6 font-mono-cyber text-sm">
+                                <span className="text-slate-400">ACTIVE CORE:</span>
+                                <span className="text-sky-400">{activeModel}</span>
+                                <span className="text-emerald-400 ml-4"><i className="fa-solid fa-circle-check mr-2"></i>ONLINE</span>
+                            </div>
+                            <div className="flex gap-6">
+                                <div className="bg-slate-900/80 px-4 py-1 rounded border border-slate-700">
+                                    <span className="text-slate-500 text-xs mr-2">ACCURACY</span>
+                                    <span className="text-sky-400 font-bold">{aiMetrics.acc}%</span>
+                                </div>
+                                <div className="bg-slate-900/80 px-4 py-1 rounded border border-slate-700 flex items-center gap-2">
+                                    <span className="text-slate-500 text-xs">SYS TIME</span>
+                                    <span className="text-slate-200 font-mono-cyber">{time}</span>
+                                </div>
+                            </div>
+                        </header>
+
+                        <main className="flex-1 p-6 overflow-hidden flex flex-col">
+                            
+                            {/* --- TAB 1: OVERVIEW --- */}
+                            {activeTab === 'overview' && (
+                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-full min-h-0">
+                                    <div className="lg:col-span-2 flex flex-col gap-6 min-h-0">
+                                        <div className="cyber-panel flex-1 flex flex-col items-center justify-center relative p-4 overflow-hidden">
+                                            <div className="absolute top-4 left-4 z-10">
+                                                <h2 className="text-sky-400 font-bold uppercase tracking-widest text-sm">Live Geo-Spatial Acquisition</h2>
+                                            </div>
+                                            <div className="radar-box w-64 h-64 md:w-80 md:h-80 mt-4">
+                                                <div className="radar-grid"></div>
+                                                <div className="radar-sweep"></div>
+                                                {mapTargets.map(target => (
+                                                    <div key={target.id} 
+                                                         className={`absolute w-3 h-3 rounded-full map-blip transform -translate-x-1/2 -translate-y-1/2 z-10 ${target.severity === 'CRITICAL' ? 'bg-red-500 text-red-500' : 'bg-amber-400 text-amber-400'}`}
+                                                         style={{ top: `${target.y}%`, left: `${target.x}%` }}>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        
+                                        {/* 🛠️ FIXED: Network Anomaly Score Analysis Chart */}
+                                        <div className="cyber-panel h-48 p-4 shrink-0 flex flex-col overflow-hidden">
+                                            <h2 className="text-sky-400 font-bold uppercase tracking-widest text-sm mb-2 z-10">Network Anomaly Score Analysis</h2>
+                                            
+                                            {/* Container uses absolute positioning for the SVG to prevent flexbox stretching */}
+                                            <div className="flex-1 w-full relative mt-2">
+                                                <svg viewBox="0 0 400 80" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
+                                                    <path d={createSvgPath(chartData)} fill="none" stroke="#ef4444" strokeWidth="2" className="transition-all duration-300" />
+                                                    <path d={`${createSvgPath(chartData)} L 400,80 L 0,80 Z`} fill="rgba(239, 68, 68, 0.1)" stroke="none" />
+                                                </svg>
+                                                
+                                                {/* Chart Gridlines */}
+                                                <div className="absolute inset-0 border-t border-b border-slate-700/50 pointer-events-none">
+                                                    <div className="w-full h-1/2 border-b border-slate-700/30 border-dashed"></div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                    </div>
+                                    <div className="cyber-panel p-4 flex flex-col h-full overflow-hidden">
+                                        <h2 className="text-sky-400 font-bold uppercase tracking-widest text-sm mb-4 border-b border-sky-900/50 pb-2">Detection Devices Feed</h2>
+                                        <div className="flex-1 overflow-y-auto pr-2 space-y-3">
+                                            {threats.map(t => (
+                                                <div key={t.id} className="bg-slate-900/50 p-3 border-l-2 border-red-500 relative group">
+                                                    <div className="flex justify-between items-start mb-1">
+                                                        <span className="text-[10px] bg-red-500/20 text-red-400 px-1 py-0.5 font-mono-cyber">{t.severity}</span>
+                                                        <span className="text-[10px] text-slate-500 font-mono-cyber">{t.time}</span>
+                                                    </div>
+                                                    <h3 className="text-sm font-bold text-white">{t.type}</h3>
+                                                    <p className="text-xs text-sky-300 mt-1 font-mono-cyber"><i className="fa-solid fa-microchip mr-2"></i>{t.device}</p>
+                                                    <div className="mt-2 pt-2 border-t border-slate-700/50 flex justify-between items-center">
+                                                        <span className="text-[10px] text-slate-500">AI RESPONSE:</span>
+                                                        <span className="text-xs text-emerald-400 font-mono-cyber"><i className="fa-solid fa-shield mr-1"></i>{t.action}</span>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* --- TAB 2: AI ANALYTICS --- */}
+                            {activeTab === 'analytics' && (
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div className="cyber-panel p-6 flex flex-col items-center">
+                                        <h2 className="text-sky-400 font-bold uppercase tracking-widest text-sm mb-6 self-start w-full border-b border-sky-900/50 pb-2">Attack Vector Distribution</h2>
+                                        <div className="donut-chart w-64 h-64 relative mb-6 shadow-[0_0_30px_rgba(0,0,0,0.5)]">
+                                            <div className="donut-hole flex flex-col items-center justify-center">
+                                                <span className="text-3xl font-bold font-mono-cyber">4.2M</span>
+                                                <span className="text-xs text-slate-500">Packets Analyzed</span>
+                                            </div>
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-4 w-full text-xs font-mono-cyber">
+                                            <div className="flex items-center gap-2"><div className="w-3 h-3 bg-red-500"></div>DDoS (35%)</div>
+                                            <div className="flex items-center gap-2"><div className="w-3 h-3 bg-amber-500"></div>Spoofing (25%)</div>
+                                            <div className="flex items-center gap-2"><div className="w-3 h-3 bg-violet-500"></div>Injection (25%)</div>
+                                            <div className="flex items-center gap-2"><div className="w-3 h-3 bg-emerald-500"></div>Anomalies (15%)</div>
+                                        </div>
+                                    </div>
+
+                                    <div className="cyber-panel p-6">
+                                        <h2 className="text-sky-400 font-bold uppercase tracking-widest text-sm mb-2">Explainable AI (XAI) - SHAP Values</h2>
+                                        <p className="text-xs text-slate-400 mb-6">Real-time feature importance explaining why the model flagged the latest anomaly.</p>
+                                        <div className="space-y-6 font-mono-cyber text-xs">
+                                            <div>
+                                                <div className="flex justify-between mb-1"><span>Packet Size Variance</span><span className="text-red-400">+0.84</span></div>
+                                                <div className="w-full bg-slate-800 h-2 flex justify-end"><div className="bg-red-500 h-2 w-[84%]"></div></div>
+                                            </div>
+                                            <div>
+                                                <div className="flex justify-between mb-1"><span>Request Frequency</span><span className="text-red-400">+0.62</span></div>
+                                                <div className="w-full bg-slate-800 h-2 flex justify-end"><div className="bg-red-500 h-2 w-[62%]"></div></div>
+                                            </div>
+                                            <div>
+                                                <div className="flex justify-between mb-1"><span>Geo-Location Variance</span><span className="text-emerald-400">-0.31</span></div>
+                                                <div className="w-full bg-slate-800 h-2"><div className="bg-emerald-500 h-2 w-[31%]"></div></div>
+                                            </div>
+                                            <div>
+                                                <div className="flex justify-between mb-1"><span>Time of Day Normality</span><span className="text-emerald-400">-0.15</span></div>
+                                                <div className="w-full bg-slate-800 h-2"><div className="bg-emerald-500 h-2 w-[15%]"></div></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* --- TAB 3: NETWORK NODES --- */}
+                            {activeTab === 'nodes' && (
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                    {detectionDevices.map((device, i) => (
+                                        <div key={device} className="cyber-panel p-5 border-t-2 border-sky-500">
+                                            <div className="flex justify-between items-start mb-4">
+                                                <div>
+                                                    <h3 className="font-bold text-white tracking-wide">{device}</h3>
+                                                    <p className="text-[10px] text-slate-500 font-mono-cyber">ID: NODE-00{i+1}-{Math.floor(Math.random()*1000)}</p>
+                                                </div>
+                                                <i className="fa-solid fa-server text-sky-400 text-xl"></i>
+                                            </div>
+                                            <div className="space-y-3 font-mono-cyber text-xs">
+                                                <div className="flex justify-between"><span className="text-slate-400">STATUS</span><span className="text-emerald-400">ONLINE</span></div>
+                                                <div className="flex justify-between"><span className="text-slate-400">CPU LOAD</span><span className="text-amber-400">{Math.floor(Math.random()*40)+20}%</span></div>
+                                                <div className="flex justify-between"><span className="text-slate-400">MEMORY</span><span className="text-sky-300">{Math.floor(Math.random()*30)+40}%</span></div>
+                                                <div className="flex justify-between"><span className="text-slate-400">UPTIME</span><span className="text-slate-300">14d 06h 22m</span></div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {/* --- TAB 4: CONTROLS --- */}
+                            {activeTab === 'controls' && (
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div className="cyber-panel p-6">
+                                        <h2 className="text-sky-400 font-bold uppercase tracking-widest text-sm mb-6 border-b border-sky-900/50 pb-2"><i className="fa-solid fa-sliders mr-2"></i>Global Engine Controls</h2>
+                                        <div className="mb-8">
+                                            <label className="block text-xs font-mono-cyber text-slate-400 mb-2">Simulation Speed Multiplier (x{simSpeed})</label>
+                                            <input type="range" min="0.5" max="3" step="0.5" value={simSpeed} onChange={(e) => setSimSpeed(e.target.value)} className="w-full accent-sky-500" />
+                                            <div className="flex justify-between text-[10px] text-slate-500 mt-1"><span>Slow (0.5x)</span><span>Real-time (1x)</span><span>Fast (3x)</span></div>
+                                        </div>
+                                    </div>
+                                    <div className="cyber-panel p-6">
+                                        <h2 className="text-sky-400 font-bold uppercase tracking-widest text-sm mb-6 border-b border-sky-900/50 pb-2"><i className="fa-solid fa-biohazard mr-2 text-red-500"></i>Manual Scenario Injector</h2>
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <button onClick={() => { injectAttack('Massive Volumetric DDoS'); setActiveTab('overview'); }} className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/50 text-red-400 py-3 rounded text-sm font-bold transition-all shadow-lg"><i className="fa-solid fa-network-wired mr-2"></i>Inject DDoS</button>
+                                            <button onClick={() => { injectAttack('Ransomware Payload via IoT'); setActiveTab('overview'); }} className="bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/50 text-amber-400 py-3 rounded text-sm font-bold transition-all shadow-lg"><i className="fa-solid fa-lock mr-2"></i>Inject Ransomware</button>
+                                            <button onClick={() => { injectAttack('Traffic Protocol Spoof'); setActiveTab('overview'); }} className="bg-fuchsia-500/10 hover:bg-fuchsia-500/20 border border-fuchsia-500/50 text-fuchsia-400 py-3 rounded text-sm font-bold transition-all shadow-lg"><i className="fa-solid fa-traffic-light mr-2"></i>Traffic Spoof</button>
+                                            <button onClick={() => { injectAttack('Grid Desynchronization'); setActiveTab('overview'); }} className="bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/50 text-sky-400 py-3 rounded text-sm font-bold transition-all shadow-lg"><i className="fa-solid fa-bolt mr-2"></i>Grid Attack</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* --- TAB 5: SETTINGS --- */}
+                            {activeTab === 'settings' && (
+                                <div className="max-w-3xl w-full">
+                                    <div className="cyber-panel p-6 mb-6">
+                                        <h2 className="text-sky-400 font-bold uppercase tracking-widest text-sm mb-6 border-b border-sky-900/50 pb-2">AI Model Configuration</h2>
+                                        
+                                        <div className="mb-6">
+                                            <label className="block text-sm text-slate-300 mb-2">Active Deep Learning Core</label>
+                                            <select 
+                                                value={activeModel} 
+                                                onChange={(e) => setActiveModel(e.target.value)}
+                                                className="w-full bg-slate-900 border border-sky-900/50 text-sky-300 rounded p-3 font-mono-cyber outline-none focus:border-sky-500"
+                                            >
+                                                <option value="LSTM Ensemble">LSTM Ensemble (Time-Series Priority)</option>
+                                                <option value="Transformer Core">Transformer Core (Contextual Priority)</option>
+                                                <option value="Autoencoder Net">Autoencoder Net (Anomaly Baseline)</option>
+                                            </select>
+                                        </div>
+
+                                        <div className="mb-6">
+                                            <label className="block text-sm text-slate-300 mb-2">AI Confidence Threshold: <span className="text-sky-400 font-mono-cyber">{confidenceThreshold}%</span></label>
+                                            <p className="text-xs text-slate-500 mb-2">Attacks scored below this threshold will be logged as warnings, not blocked.</p>
+                                            <input type="range" min="50" max="99" value={confidenceThreshold} onChange={(e) => setConfidenceThreshold(e.target.value)} className="w-full accent-emerald-500" />
+                                        </div>
+                                    </div>
+
+                                    <div className="cyber-panel p-6">
+                                        <h2 className="text-sky-400 font-bold uppercase tracking-widest text-sm mb-6 border-b border-sky-900/50 pb-2">System Preferences</h2>
+                                        <div className="space-y-4">
+                                            <div className="flex justify-between items-center border-b border-slate-800 pb-4">
+                                                <div>
+                                                    <p className="font-bold text-slate-200">Automated Countermeasures</p>
+                                                    <p className="text-xs text-slate-500">Allow AI to block IPs and isolate nodes without human approval.</p>
+                                                </div>
+                                                <div className="relative inline-block w-10 mr-2 align-middle select-none transition duration-200 ease-in">
+                                                    <input type="checkbox" defaultChecked className="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer" style={{right:0, borderColor:'#0ea5e9'}}/>
+                                                    <label className="toggle-label block overflow-hidden h-6 rounded-full bg-sky-500 cursor-pointer"></label>
+                                                </div>
+                                            </div>
+                                            <div className="flex justify-between items-center pb-2">
+                                                <div>
+                                                    <p className="font-bold text-slate-200">Push Notifications</p>
+                                                    <p className="text-xs text-slate-500">Send Critical alerts to Admin mobile device.</p>
+                                                </div>
+                                                <div className="relative inline-block w-10 mr-2 align-middle select-none transition duration-200 ease-in">
+                                                    <input type="checkbox" defaultChecked className="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer" style={{right:0, borderColor:'#0ea5e9'}}/>
+                                                    <label className="toggle-label block overflow-hidden h-6 rounded-full bg-sky-500 cursor-pointer"></label>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                        </main>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<DashboardApp />);
+    </script>
+</body>
+</html>
